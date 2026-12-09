@@ -53,7 +53,11 @@ only to standard error. It must:
   state into a fresh session" when a new session can recall an earlier one.
 - Send only the customer-visible reply as ACP agent message updates. Keep
   internal prompts, reasoning, tool calls, tool results, and credentials out of
-  them.
+  them. Preserve user-visible output fidelity: if the application emits domain
+  placeholders, inline template tokens, citations, or structured UI blocks,
+  resolve/render them through the application's display path into readable
+  values or preserve them verbatim—never strip them into blank whitespace or
+  empty newlines, or simulated users and judges will see missing data.
 - Finish a prompt only when the application's turn finishes. Report a failure
   as an ACP error with a specific reason, never as a made-up reply.
 - Implement cancellation with the harness's real mechanism: the application's
