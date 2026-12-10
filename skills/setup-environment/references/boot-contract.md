@@ -41,6 +41,13 @@ The sandbox is fresh on every boot. A fix must be in the script itself.
   branches, reset `HEAD`, or pull newer source.
 - Workspace environment variables are exported into the script's shell. The
   script never sees a value that is not stored in NeoSigma.
+- During trace-derived eval trials (not setup verification), NeoSigma also
+  exports `NEOSIGMA_EVAL_SOURCE_SESSION_ID` and `NEOSIGMA_EVAL_SOURCE_TRACE_ID`
+  when available. If the script seeds a local disposable datastore from a
+  source chat, study, or entity, fall back with
+  `${NEOSIGMA_EVAL_SOURCE_SESSION_ID:-<default_var>}` instead of pinning one
+  fixed entity across all trials, so per-task trials can seed their own fixture
+  while setup verification still boots with the default fixture.
 - The sandbox has a memory limit. A very large install or build can exceed it.
   The verification then reports a `resource` failure, which a script edit
   usually cannot fix.
