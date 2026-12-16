@@ -6,8 +6,9 @@ description: Imports a codebase's existing quality checks into NeoSigma as engin
 # Import verifiers into NeoSigma
 
 Find checks that evaluate an agent's output, translate the trace-evaluable ones
-into NeoSigma's repository authoring format, and apply the repository's complete
-verifier set with the `sync_verifiers` MCP tool.
+into NeoSigma's repository authoring format, and push the repository's complete
+verifier set to one NeoSigma project with the `push_verifiers` MCP tool. The
+pushed verifiers belong to that project.
 
 Each imported verifier is a YAML file under `.neosigma/verifiers/`. Its filename
 is its stable slug. The file contains a self-contained prompt evaluated against
@@ -25,15 +26,16 @@ one production trace, with no access to source code or runtime state.
    prompt. Do not embed numeric scales, rubric levels, aggregation, or weights.
 4. **Preserve the complete repository-owned set.** Read existing
    `.neosigma/config.yaml` and `.neosigma/verifiers/*.yaml` files first. Keep
-   existing files unless the user asked to remove them. A sync disables a file
-   previously synced from this repository when that file is omitted.
-5. **Keep provenance truthful and work durable.** Call `sync_verifiers` only
-   after the generated files exist in the commit passed as `sourceCommit`.
+   existing files unless the user asked to remove them. A push turns off every
+   verifier that this repository pushed to the project before and whose file
+   the push omits.
+5. **Keep provenance truthful and work durable.** Call `push_verifiers` only
+   after the generated files exist in the commit passed as `commit`.
    Before writing files, obtain explicit authorization to commit them in the
    same turn. If the user does not authorize a commit, stop before writing and
    ask for authorization; uncommitted clone changes do not survive turns.
-6. **Keep the complete set within 200 files.** The sync API cannot apply a set
-   with more than 200 verifier files, and splitting a set across calls disables
+6. **Keep the complete set within 200 files.** A push cannot apply a set with
+   more than 200 verifier files, and splitting a set across calls turns off
    omitted files. Stop before writing when the existing files plus the selected
    imports would exceed 200, and report that the repository set is unsupported.
 
@@ -66,39 +68,45 @@ slug to an individual verifier file. Shared defaults belong in
 
 ## Workflow
 
-1. **Inspect the existing set.** Read `.neosigma/config.yaml` and every file
+1. **Resolve the project.** Use the project the user named. Otherwise call
+   `list_workspaces` and `list_projects`, and ask which project should own the
+   verifiers. Record its `project_id`. The verifiers grade only that project's
+   traces.
+2. **Inspect the existing set.** Read `.neosigma/config.yaml` and every file
    directly under `.neosigma/verifiers/`. Record the existing slugs so the
    import does not overwrite or omit them.
-2. **Find candidate checks.** Search for model-graded evals, scorers, graders,
+3. **Find candidate checks.** Search for model-graded evals, scorers, graders,
    rubric prompts, and qualitative assertions. Common locations include
    `evals/`, `evaluations/`, and `tests/`, plus files named `*eval*`,
    `*scorer*`, or `*grader*`.
-3. **Classify each check.** Import it when one trace contains enough evidence to
+4. **Classify each check.** Import it when one trace contains enough evidence to
    evaluate its intent. Otherwise skip it and record a one-line reason.
-4. **Preflight the set size.** Count the existing files plus the selected new
+5. **Preflight the set size.** Count the existing files plus the selected new
    verifier files. If the complete set would exceed 200 files, stop before
    writing and report the unsupported case. Never split the set across calls.
-5. **Confirm commit authorization.** Before writing, confirm that the user has
+6. **Confirm commit authorization.** Before writing, confirm that the user has
    explicitly authorized committing the generated files. If not, stop and ask
    for authorization. Do not leave uncommitted generated files for a later turn.
-6. **Write the files.** Create or preserve the config, then add one verifier YAML
+7. **Write the files.** Create or preserve the config, then add one verifier YAML
    file per imported condition. Never delete an existing file merely because it
    was not discovered during this scan.
-7. **Validate the set.** Confirm every path is directly under
+8. **Validate the set.** Confirm every path is directly under
    `.neosigma/verifiers/`, every filename ends in `.yaml`, the YAML parses,
    and every prompt states both pass and fail behavior.
-8. **Commit the files.** Use the repository's normal workflow in the same turn,
-   then resolve `sourceRepo` from the origin remote and `sourceCommit` from the
+9. **Commit the files.** Use the repository's normal workflow in the same turn,
+   then resolve `repo_full_name` from the origin remote and `commit` from the
    commit containing the generated files.
-9. **Apply once.** Call `sync_verifiers` with:
-   - `sourceRepo`: the repository's `owner/name`.
-   - `sourceCommit`: the 7-40 character commit SHA containing the files.
-   - `config`: the complete text of `.neosigma/config.yaml`.
-   - `files`: every `.neosigma/verifiers/*.yaml` file, with paths relative
-     to `.neosigma/`, such as `verifiers/answers-the-question.yaml`.
-10. **Report the result.** List imported and skipped checks, the sync counts, and
-   every returned authoring error. Do not report success unless the sync call
-   succeeds.
+10. **Push once.** Call `push_verifiers` with:
+    - `project_id`: the project from step 1.
+    - `repo_full_name`: the repository's `owner/name`.
+    - `commit`: the 7-40 character commit SHA containing the files.
+    - `config`: the complete text of `.neosigma/config.yaml`.
+    - `files`: every `.neosigma/verifiers/*.yaml` file as `path` and `text`,
+      with `path` relative to `.neosigma/`, such as
+      `verifiers/answers-the-question.yaml`.
+11. **Report the result.** List imported and skipped checks, the push counts, and
+    every returned authoring error. Do not report success unless the push call
+    succeeds.
 
 ## Output format
 
@@ -107,8 +115,10 @@ Report:
 - Imported verifiers as `<slug>` plus a one-line description.
 - Skipped checks plus a one-line reason.
 - Any uncertain check that needs confirmation.
-- The `created`, `updated`, `unchanged`, and `disabled` counts returned
-  by `sync_verifiers`, or the exact authoring errors.
+- The project the verifiers were pushed to.
+- The number of identifiers in each of the `created`, `updated`, `unchanged`,
+  and `disabled` lists under `verifiers` that `push_verifiers` returns, or the
+  exact authoring errors.
 
 ## Examples
 
@@ -118,7 +128,7 @@ exposing personal information. Write four verifier files, preserve every
 existing file, and validate the set. First obtain explicit commit authorization;
 if it is not granted, stop before writing. Once authorized, write, validate, and
 commit the files in the same turn, then send the complete set in one
-`sync_verifiers` call.
+`push_verifiers` call.
 
 **Mechanical checks.** A test asserts an exact response ID, latency below 500
 milliseconds, and an internal cache size. Skip all three because one trace
